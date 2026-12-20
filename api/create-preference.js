@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import { productFor } from '../lib/products.js';
-import { createOrder, getPatternById, signedDownload } from '../lib/supabase.js';
+import { createOrder, getPatternById, signedDownload, updateOrder } from '../lib/supabase.js';
 import { createCheckoutPreference } from '../lib/mercadopago.js';
+import { sendPurchaseEmails } from '../lib/email.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -81,6 +82,22 @@ export default async function handler(req, res) {
       };
 
       await createOrder(orderData);
+
+      const emailResult = await sendPurchaseEmails({
+        buyerEmail: cleanEmail,
+        ownerEmail: process.env.OWNER_EMAIL,
+        items: downloadItems,
+        paymentId: 'GRATIS',
+        orderReference: reference
+      });
+
+      if (emailResult?.success) {
+        await updateOrder(reference, {
+          email_sent: true,
+          email_sent_at: new Date().toISOString(),
+          payment_id: 'GRATIS'
+        });
+      }
 
       return res.status(200).json({
         checkoutUrl: `/gracias.html?order=${reference}&status=approved`,
